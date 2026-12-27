@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GhostChat - Anonymous Messenger</title>
+  <script src="/socket.io/socket.io.js"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    body {
+      background-color: #0f172a;
+      color: #f8fafc;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+    }
+
+    .app-container {
+      width: 100%;
+      max-width: 450px;
+      height: 100vh;
+      max-height: 750px;
+      background-color: #1e293b;
+      display: flex;
+      flex-direction: column;
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+      position: relative;
+    }
+
+    /* --- AUTH SCREEN --- */
+    .auth-screen {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding: 32px 24px;
+      gap: 20px;
+    }
+
+    .brand { text-align: center; }
+    .brand h1 { font-size: 1.8rem; color: #38bdf8; margin-bottom: 6px; }
+    .brand p { font-size: 0.9rem; color: #94a3b8; }
+
+    .auth-tabs {
+      display: flex;
+      background-color: #0f172a;
+      border-radius: 8px;
+      padding: 4px;
+    }
+
+    .tab-btn {
+      flex: 1;
+      padding: 10px;
+      border: none;
+      background: transparent;
+      color: #94a3b8;
+      font-weight: 600;
+      font-size: 0.95rem;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+
+    .tab-btn.active { background-color: #0284c7; color: #f8fafc; }
+
+    .auth-form { display: flex; flex-direction: column; gap: 14px; }
+    .input-group { display: flex; flex-direction: column; gap: 6px; }
+    .input-group label { font-size: 0.85rem; color: #cbd5e1; }
+    .input-group input {
+      padding: 12px;
+      border-radius: 8px;
+      border: 1px solid #334155;
+      background-color: #0f172a;
+      color: #f8fafc;
+      font-size: 0.95rem;
+      outline: none;
+    }
+
+    .primary-btn {
+      padding: 12px;
+      border-radius: 8px;
+      border: none;
+      background-color: #0284c7;
+      color: white;
+      font-weight: 600;
+      font-size: 1rem;
+      cursor: pointer;
+    }
+
+    .error-msg {
+      color: #f87171;
+      font-size: 0.85rem;
+      text-align: center;
+      min-height: 18px;
+    }
+
+    .contact-footer {
+      text-align: center;
+      font-size: 0.8rem;
+      color: #94a3b8;
+      margin-top: 8px;
+    }
+
+    .contact-footer a {
+      color: #38bdf8;
+      text-decoration: none;
+    }
+
+    /* --- CHAT SCREEN --- */
+    .chat-screen {
+      display: none;
+      flex-direction: column;
+      height: 100%;
+    }
+
+    header {
+      background-color: #0f172a;
+      padding: 12px 16px;
+      border-bottom: 1px solid #334155;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .user-info { display: flex; flex-direction: column; }
+    .user-name { font-size: 0.9rem; color: #38bdf8; font-weight: 600; }
+    .room-label { font-size: 0.75rem; color: #94a3b8; }
+
+    .header-actions { display: flex; gap: 6px; }
+    .small-btn {
+      background-color: #334155;
+      color: #f8fafc;
+      border: none;
+      padding: 6px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.75rem;
+    }
+
+    .room-bar {
+      display: flex;
+      gap: 6px;
+      padding: 10px 16px;
+      background-color: #162032;
+      border-bottom: 1px solid #334155;
+      overflow-x: auto;
+    }
+
+    .room-btn {
+      background-color: #0f172a;
+      color: #cbd5e1;
+      border: 1px solid #334155;
+      padding: 6px 12px;
+      border-radius: 20px;
+      font-size: 0.8rem;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .room-btn.active { background-color: #0284c7; border-color: #0284c7; color: white; }
+
+    .chat-box {
+      flex: 1;
+      padding: 16px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .message {
+      max-width: 80%;
+      padding: 10px 14px;
+      border-radius: 12px;
+      font-size: 0.95rem;
+      line-height: 1.4;
+      word-wrap: break-word;
+    }
+
+    .message.sent { background-color: #0284c7; align-self: flex-end; border-bottom-right-radius: 2px; }
+    .message.received { background-color: #334155; align-self: flex-start; border-bottom-left-radius: 2px; }
+    .message.system {
+      background-color: #0f172a;
+      color: #94a3b8;
+      align-self: center;
+      font-size: 0.8rem;
+      text-align: center;
+      border: 1px solid #334155;
+    }
+
+    .meta-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 0.7rem;
+      color: #bae6fd;
+      margin-bottom: 3px;
+    }
+
+    .typing-bar {
+      padding: 0 16px 6px;
+      font-size: 0.75rem;
+      color: #94a3b8;
+      min-height: 18px;
+      font-style: italic;
+    }
+
+    .input-area {
+      display: flex;
+      padding: 12px;
+      background-color: #0f172a;
+      border-top: 1px solid #334155;
+      gap: 8px;
+    }
+
+    .input-area input {
+      flex: 1;
+      padding: 12px;
+      border-radius: 8px;
+      border: 1px solid #334155;
+      background-color: #1e293b;
+      color: #f8fafc;
+      outline: none;
+    }
+
+    .send-btn {
+      background-color: #0284c7;
+      color: white;
+      border: none;
+      padding: 0 20px;
+      border-radius: 8px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    /* --- CONTACT MODAL --- */
+    .modal-overlay {
+      display: none;
+      position: absolute;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.85);
+      justify-content: center;
+      align-items: center;
+      padding: 20px;
+    }
+
+    .modal-box {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 12px;
+      padding: 24px;
+      width: 100%;
+      max-width: 340px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .modal-box h3 { color: #38bdf8; }
+    .modal-box p { font-size: 0.85rem; color: #cbd5e1; line-height: 1.5; }
+    .modal-box a {
+      background: #0284c7;
+      color: white;
+      text-decoration: none;
+      padding: 10px;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="app-container">
+
+    <!-- 1. AUTH SCREEN -->
+    <div class="auth-screen" id="authScreen">
+      <div class="brand">
+        <h1>GhostChat</h1>
+        <p>Chat anonymously. No email or phone required.</p>
+      </div>
+
+      <div class="auth-tabs">
+        <button class="tab-btn active" id="signInTab" onclick="switchAuthMode('signin')">Sign In</button>
+        <button class="tab-btn" id="signUpTab" onclick="switchAuthMode('signup')">Sign Up</button>
+      </div>
+
+      <form class="auth-form" onsubmit="handleAuth(event)">
+        <div class="input-group">
+          <label for="username">Anonymous Alias</label>
+          <input type="text" id="username" placeholder="e.g. NightOwl99" required minlength="3" />
+        </div>
+
+        <div class="input-group">
+          <label for="password">Password</label>
+          <input type="password" id="password" placeholder="Enter your password" required minlength="4" />
+        </div>
+
+        <div class="input-group" id="confirmPasswordGroup" style="display: none;">
+          <label for="confirmPassword">Confirm Password</label>
+          <input type="password" id="confirmPassword" placeholder="Re-enter your password" />
+        </div>
+
+        <div class="error-msg" id="authError"></div>
+        <button type="submit" class="primary-btn" id="authSubmitBtn">Sign In</button>
+      </form>
+
+      <div class="contact-footer">
+        Need help or want to report an issue?<br />
+        Contact: <a href="mailto:trinityolagbemi@gmail.com">trinityolagbemi@gmail.com</a>
+      </div>
+    </div>
+
+    <!-- 2. CHAT SCREEN -->
+    <div class="chat-screen" id="chatScreen">
+      <header>
+        <div class="user-info">
+          <span class="user-name" id="displayUsername">@Ghost</span>
+          <span class="room-label" id="activeRoomLabel">#general • 1 online</span>
+        </div>
+        <div class="header-actions">
+          <button class="small-btn" onclick="toggleContactModal(true)">Support</button>
+          <button class="small-btn" onclick="logout()">Sign Out</button>
+        </div>
+      </header>
+
+      <div class="room-bar">
+        <button class="room-btn active" onclick="switchRoom('#general', this)">#general</button>
+        <button class="room-btn" onclick="switchRoom('#music', this)">#music</button>
+        <button class="room-btn" onclick="switchRoom('#confessions', this)">#confessions</button>
+        <button class="room-btn" onclick="switchRoom('#random', this)">#random</button>
+      </div>
+
+      <div class="chat-box" id="chatBox"></div>
+      <div class="typing-bar" id="typingBar"></div>
+
+      <div class="input-area">
+        <input type="text" id="messageInput" placeholder="Type a message..." oninput="handleTyping()" onkeypress="handleKeyPress(event)" />
+        <button class="send-btn" onclick="sendMessage()">Send</button>
+      </div>
+    </div>
+
+    <!-- 3. CONTACT MODAL -->
+    <div class="modal-overlay" id="contactModal">
+      <div class="modal-box">
+        <h3>Support & Contact</h3>
+        <p>Have feedback, need help, or want to report someone? Reach out directly:</p>
+        <a href="mailto:trinityolagbemi@gmail.com">Email trinityolagbemi@gmail.com</a>
+        <button class="small-btn" onclick="toggleContactModal(false)" style="padding: 8px;">Close</button>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    let authMode = 'signin';
+    let currentUser = null;
+    let authToken = null;
+    let currentRoom = '#general';
+    let socket = null;
+    let typingTimeout = null;
+
+    function switchAuthMode(mode) {
+      authMode = mode;
+      document.getElementById('authError').textContent = '';
+      if (mode === 'signup') {
+        document.getElementById('signUpTab').classList.add('active');
+        document.getElementById('signInTab').classList.remove('active');
+        document.getElementById('confirmPasswordGroup').style.display = 'flex';
+        document.getElementById('authSubmitBtn').textContent = 'Create Account';
+      } else {
+        document.getElementById('signInTab').classList.add('active');
+        document.getElementById('signUpTab').classList.remove('active');
+        document.getElementById('confirmPasswordGroup').style.display = 'none';
+        document.getElementById('authSubmitBtn').textContent = 'Sign In';
+      }
+    }
+
+    async function handleAuth(e) {
+      e.preventDefault();
+      const username = document.getElementById('username').value.trim();
+      const password = document.getElementById('password').value;
+      const confirmPassword = document.getElementById('confirmPassword').value;
+      const errorBox = document.getElementById('authError');
+
+      errorBox.textContent = '';
+      if (authMode === 'signup' && password !== confirmPassword) {
+        errorBox.textContent = 'Passwords do not match.';
+        return;
+      }
+
+      try {
+        const res = await fetch(`/api/${authMode}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, password })
+        });
+        const data = await res.json();
+
+        if (!res.ok) {
+          errorBox.textContent = data.error || 'Authentication failed.';
+          return;
+        }
+
+        authToken = data.token;
+        currentUser = data.username;
+        startChatSession();
+      } catch {
+        errorBox.textContent = 'Cannot reach server. Make sure server.js is running.';
+      }
+    }
+
+    function startChatSession() {
+      document.getElementById('displayUsername').textContent = `@${currentUser}`;
+      document.getElementById('authScreen').style.display = 'none';
+      document.getElementById('chatScreen').style.display = 'flex';
+      document.getElementById('chatBox').innerHTML = '';
+
+      socket = io({ auth: { token: authToken } });
+
+      socket.on('connect', () => {
+        socket.emit('joinRoom', currentRoom);
+        addSystemMessage(`Connected as @${currentUser} in ${currentRoom}.`);
+      });
+
+      socket.on('roomCount', (count) => {
+        document.getElementById('activeRoomLabel').textContent = `${currentRoom} • ${count} online`;
+      });
+
+      socket.on('systemMessage', (text) => addSystemMessage(text));
+
+      socket.on('chatMessage', (msg) => {
+        const isMine = msg.sender === currentUser;
+        addChatMessage(msg.sender, msg.text, msg.timestamp, isMine ? 'sent' : 'received');
+      });
+
+      socket.on('typing', ({ isTyping }) => {
+        document.getElementById('typingBar').textContent = isTyping ? 'Someone is typing...' : '';
+      });
+    }
+
+    async function logout() {
+      if (authToken) {
+        await fetch('/api/signout', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${authToken}` }
+        });
+      }
+      if (socket) socket.disconnect();
+      authToken = null;
+      currentUser = null;
+      document.getElementById('password').value = '';
+      document.getElementById('confirmPassword').value = '';
+      document.getElementById('chatScreen').style.display = 'none';
+      document.getElementById('authScreen').style.display = 'flex';
+    }
+
+    function switchRoom(roomName, btn) {
+      if (roomName === currentRoom) return;
+      currentRoom = roomName;
+      document.querySelectorAll('.room-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById('chatBox').innerHTML = '';
+      document.getElementById('typingBar').textContent = '';
+      socket.emit('joinRoom', roomName);
+      addSystemMessage(`Switched to ${roomName}.`);
+    }
+
+    function sendMessage() {
+      const input = document.getElementById('messageInput');
+      const text = input.value.trim();
+      if (!text || !socket) return;
+
+      socket.emit('chatMessage', text);
+      socket.emit('typing', false);
+      input.value = '';
+    }
+
+    function handleTyping() {
+      if (!socket) return;
+      socket.emit('typing', true);
+      clearTimeout(typingTimeout);
+      typingTimeout = setTimeout(() => socket.emit('typing', false), 1200);
+    }
+
+    function handleKeyPress(e) {
+      if (e.key === 'Enter') sendMessage();
+    }
+
+    function addSystemMessage(text) {
+      const chatBox = document.getElementById('chatBox');
+      const msg = document.createElement('div');
+      msg.className = 'message system';
+      msg.textContent = text;
+      chatBox.appendChild(msg);
+      chatBox.scrollTop = chatBox.scrollHeight;
+    }
+
+    function addChatMessage(sender, text, timestamp, type) {
+      const chatBox = document.getElementById('chatBox');
+      const msg = document.createElement('div');
+      msg.className = `message ${type}`;
+
+      const meta = document.createElement('div');
+      meta.className = 'meta-row';
+      const senderSpan = document.createElement('span');
+      senderSpan.textContent = `@${sender}`;
+      const timeSpan = document.createElement('span');
+      timeSpan.textContent = timestamp;
+      meta.appendChild(senderSpan);
+      meta.appendChild(timeSpan);
+
+      const content = document.createElement('div');
+      content.textContent = text;
+
+      msg.appendChild(meta);
+      msg.appendChild(content);
+      chatBox.appendChild(msg);
+      chatBox.scrollTop = chatBox.scrollHeight;
+    }
+
+    function toggleContactModal(show) {
+      document.getElementById('contactModal').style.display = show ? 'flex' : 'none';
+    }
+  </script>
+  <script src="scripts.js"></script>
+</body>
+</html>
